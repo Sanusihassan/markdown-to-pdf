@@ -111,9 +111,10 @@ export default function AdBlockDetector({
       <div className="flex items-start gap-3">
         <div className="shrink-0 text-2xl">⚠️</div>
         <div className="flex-1">
-          <h3 className="font-bold text-gray-900 mb-2 text-base">
+          {/* not a page section, so not a heading (keeps heading order valid) */}
+          <p className="font-bold text-gray-900 mb-2 text-base">
             {content.title}
-          </h3>
+          </p>
           <p className="text-sm text-gray-700 mb-3 leading-relaxed">
             {content.description}
           </p>
@@ -128,7 +129,7 @@ export default function AdBlockDetector({
             </a>
             <button
               onClick={handleReload}
-              className="w-full bg-yellow-500 hover:bg-yellow-600 text-white font-medium py-2 px-4 rounded transition-colors duration-200"
+              className="w-full bg-yellow-700 hover:bg-yellow-800 text-white font-medium py-2 px-4 rounded transition-colors duration-200"
             >
               {content.reloadPage}
             </button>

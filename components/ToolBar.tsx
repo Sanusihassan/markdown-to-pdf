@@ -8,9 +8,11 @@ import UploadFileIcon from "./icons/UploadFile";
 import { handleChange } from "../src/handlers/handleChange";
 import { useDispatch, useSelector } from "react-redux";
 import { setField, type ToolState } from "../src/store";
-import GitHubPopUp from "./GitHubPopUP";
-import { useEffect, useRef, useState } from "react";
-import Options from "./Options";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+// Both panels start hidden, so they (and react-select, react-tabs, axios)
+// load the first time they're opened instead of with the page.
+const GitHubPopUp = lazy(() => import("./GitHubPopUP"));
+const Options = lazy(() => import("./Options"));
 import { Bot } from "lucide-react";
 const ToolBar = ({
   toolbar,
@@ -43,6 +45,11 @@ const ToolBar = ({
   }, []);
   const [showGitHubModal, setShoGitHubModal] = useState(false);
   const [showOptions, setShowOptions] = useState(false);
+  // stay mounted after the first open, so a panel keeps its state
+  const [githubOpened, setGithubOpened] = useState(false);
+  const [optionsOpened, setOptionsOpened] = useState(false);
+  if (showGitHubModal && !githubOpened) setGithubOpened(true);
+  if (showOptions && !optionsOpened) setOptionsOpened(true);
   const { files, setFiles } = useFileStore();
   const focusOnLastCharacter = () => {
     if (fileNameInputRef)
@@ -66,6 +73,7 @@ const ToolBar = ({
         data-tooltip-id={toolbar.rename_file}
         data-tooltip-content={toolbar.rename_file}
         data-tooltip-place="top"
+        aria-label={toolbar.rename_file}
         onClick={() => {
           focusOnLastCharacter();
           // if (fileNameInputRef?.current) {
@@ -83,6 +91,7 @@ const ToolBar = ({
         data-tooltip-id={toolbar.upload_file}
         data-tooltip-content={toolbar.upload_file}
         data-tooltip-place="top"
+        aria-label={toolbar.upload_file}
       >
         <UploadFileIcon className="tool-bar-icon icon" />
         <Tooltip id={toolbar.upload_file} />
@@ -93,6 +102,7 @@ const ToolBar = ({
           type="file"
           accept=".md"
           multiple
+          aria-label={toolbar.upload_file}
           ref={fileInputRef}
         />
       </button>
@@ -101,6 +111,7 @@ const ToolBar = ({
         data-tooltip-id={toolbar.upload_from_github}
         data-tooltip-content={toolbar.upload_from_github}
         data-tooltip-place="top"
+        aria-label={toolbar.upload_from_github}
         onClick={() => setShoGitHubModal(true)}
       >
         <MarkGithubIcon className="tool-bar-icon icon" />
@@ -111,6 +122,7 @@ const ToolBar = ({
         data-tooltip-id={toolbar.options}
         data-tooltip-content={toolbar.options}
         data-tooltip-place="top"
+        aria-label={toolbar.options}
         onClick={() => setShowOptions(true)}
       >
         <GoGear className="tool-bar-icon icon" />
@@ -132,19 +144,29 @@ const ToolBar = ({
         <Bot className="tool-bar-icon icon" />
         <Tooltip id={toolbar.options} />
       </button> */}
-      <GitHubPopUp
-        show={showGitHubModal}
-        title={toolbar.upload_from_github}
-        onHide={() => setShoGitHubModal(false)}
-        github_popup={github_popup}
-        lang={lang}
-        errors={errors}
-      />
-      <Options
-        show={showOptions}
-        onHide={() => setShowOptions(false)}
-        options={options}
-      />
+      {/* Suspense only exists once a panel is opened: a boundary present
+          during hydration throws React #421 when the store updates early */}
+      {githubOpened && (
+        <Suspense fallback={null}>
+          <GitHubPopUp
+            show={showGitHubModal}
+            title={toolbar.upload_from_github}
+            onHide={() => setShoGitHubModal(false)}
+            github_popup={github_popup}
+            lang={lang}
+            errors={errors}
+          />
+        </Suspense>
+      )}
+      {optionsOpened && (
+        <Suspense fallback={null}>
+          <Options
+            show={showOptions}
+            onHide={() => setShowOptions(false)}
+            options={options}
+          />
+        </Suspense>
+      )}
     </div>
   );
 };

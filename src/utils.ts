@@ -2,20 +2,19 @@ import { useEffect, useMemo, useState } from "react";
 import { type Action, type Dispatch } from "@reduxjs/toolkit";
 import type { errors as _ } from "./content";
 import { resetErrorMessage, setField } from "./store";
-import * as pdfjs from "pdfjs-dist";
-import {
-  type PDFDocumentProxy,
-  type PageViewport,
-  type RenderTask,
+import type {
+  PDFDocumentProxy,
+  PageViewport,
+  RenderTask,
 } from "pdfjs-dist";
 import { toast } from "react-toastify";
 
 import Cookies from "js-cookie";
 
-// @ts-ignore
-const pdfjsWorker = await import("pdfjs-dist/build/pdf.worker.min.mjs");
-// pdfjs.GlobalWorkerOptions = pdfjs.GlobalWorkerOptions || {};
-// pdfjs.GlobalWorkerOptions.workerSrc = pdfjsWorker;
+// pdf.js is only needed for PDF files, and this tool takes .md files, so it
+// loads on demand instead of shipping ~1 MB with the page (it used to import
+// the whole worker into the page at startup without ever using it).
+const loadPdfjs = () => import("pdfjs-dist");
 
 export function useLoadedImage(src: string): HTMLImageElement | null {
   const [loadedImage, setLoadedImage] = useState<HTMLImageElement | null>(null);
@@ -93,6 +92,7 @@ export const getFileDetailsTooltipContent = async (
         });
       } else if (file.type === "application/pdf") {
         const url = URL.createObjectURL(file);
+        const pdfjs = await loadPdfjs();
         const pdf = await pdfjs.getDocument(url).promise;
 
         const pageCount = pdf.numPages || 0;
@@ -148,6 +148,7 @@ export async function calculatePages(file: PDFFile): Promise<number> {
     reader.onload = async (event) => {
       try {
         const typedArray = new Uint8Array(event.target?.result as ArrayBuffer);
+        const pdfjs = await loadPdfjs();
         const pdf = await pdfjs.getDocument(typedArray).promise;
         resolve(pdf.numPages);
       } catch (error) {
@@ -168,6 +169,7 @@ export async function getNthPageAsImage(
     return emptyPDFHandler(dispatch, errors);
   } else {
     try {
+      const pdfjs = await loadPdfjs();
       const loadingTask = pdfjs.getDocument(fileUrl);
       const pdf: PDFDocumentProxy = await loadingTask.promise;
       const page = await pdf.getPage(pageNumber); // Get the Nth page

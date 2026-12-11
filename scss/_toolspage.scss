@@ -67,6 +67,10 @@
       }
       .document-name {
         @include extend("text-center bg-light p-1");
+        // Bootstrap's muted grey is 4.44:1 on bg-light; this is 6.3:1
+        .text-muted {
+          color: #565e64 !important;
+        }
       }
       .preview {
         @include extend(

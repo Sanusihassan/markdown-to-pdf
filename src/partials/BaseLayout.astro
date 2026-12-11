@@ -14,7 +14,10 @@ const pageUrl = `${site}${lang === "en" ? "" : `/${lang}`}${seoConfig.to}`;
 const hreflangs = ["ar", "es", "fr", "hi", "zh"];
 
 import { Schema } from "astro-seo-schema";
+import "../styles/fonts.css";
 import "../styles/global.css";
+// preloaded so the font starts downloading before the CSS is parsed
+import ralewayLatin from "@fontsource-variable/raleway/files/raleway-latin-wght-normal.woff2?url";
 import "../../index.scss";
 import Navbar from "pdfequips-navbar/NavBar";
 import { MarkdownToPDFHOWTO } from "../how-to";
@@ -40,12 +43,7 @@ import AstroSeo from "./AstroSeo.astro";
     <meta property="og:description" content={seoConfig.description} />
     <meta property="og:locale" content={locales[lang] ?? "en_US"} />
     <meta property="og:site_name" content="PDFEquips" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link
-      href="https://fonts.googleapis.com/css2?family=Raleway:ital,wght@0,100..900;1,100..900&display=swap"
-      rel="stylesheet"
-    />
+    <link rel="preload" href={ralewayLatin} as="font" type="font/woff2" crossorigin />
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#FC271C" />

@@ -1,2 +1,7 @@
 @import "tailwindcss";
 @import "pdfequips-navbar/styles.css";
+
+/* Ace's monokai line numbers are #8f908a on #2f3129 (4.09:1); this is 6.1:1 */
+.ace-monokai .ace_gutter {
+  color: #b0b1aa !important;
+}

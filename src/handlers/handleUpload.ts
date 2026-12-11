@@ -1,4 +1,3 @@
-import axios from "axios";
 import type { errors as _ } from "../content";
 import { type RefObject } from "react";
 import { resetErrorMessage, setField, type ThemeName } from "../store";
@@ -151,6 +150,8 @@ export const handleUpload = async (
   };
 
   try {
+    // loaded on first download, not with the page
+    const { default: axios } = await import("axios");
     const response = await axios.post(url, formData, {
       responseType: "arraybuffer",
       withCredentials: true,
