@@ -1,8 +1,8 @@
 // components/AdBlockDetector.tsx
-// Pop-up shown to non-subscribers when ads look blocked. Detection can be wrong
-// (e.g. Edge's Tracking prevention, privacy browsers), so it never blocks the
-// tool: visitors can close it and keep working. Closed once per browser session.
-import { useEffect, useRef, useState } from "react";
+// Small notice in the bottom corner for non-subscribers when ads look blocked.
+// No overlay and it never disables the tool: it only informs. Detection can be
+// wrong (privacy browsers, Edge's Tracking prevention). Closed once per session.
+import { useEffect, useState } from "react";
 import { useSelector } from "react-redux";
 import type { ToolState } from "../src/store";
 
@@ -21,7 +21,6 @@ export type adBlockerContentType = {
 
 type Extra = {
   close: string;
-  continueAnyway: string;
   notBlocking: string;
   otherBrowser: string;
   edgeTitle: string;
@@ -32,7 +31,6 @@ type Extra = {
 const EXTRA: Record<string, Extra> = {
   en: {
     close: "Close",
-    continueAnyway: "Continue anyway",
     notBlocking: "Not using an ad blocker?",
     otherBrowser:
       "Some browsers and privacy settings block ads by default. Try another browser, or allow ads for this site.",
@@ -47,7 +45,6 @@ const EXTRA: Record<string, Extra> = {
   },
   ar: {
     close: "إغلاق",
-    continueAnyway: "المتابعة على أي حال",
     notBlocking: "لا تستخدم مانع إعلانات؟",
     otherBrowser:
       "بعض المتصفحات وإعدادات الخصوصية تحظر الإعلانات افتراضيًا. جرّب متصفحًا آخر، أو اسمح بالإعلانات لهذا الموقع.",
@@ -62,7 +59,6 @@ const EXTRA: Record<string, Extra> = {
   },
   es: {
     close: "Cerrar",
-    continueAnyway: "Continuar de todos modos",
     notBlocking: "¿No usas un bloqueador de anuncios?",
     otherBrowser:
       "Algunos navegadores y ajustes de privacidad bloquean los anuncios por defecto. Prueba otro navegador o permite los anuncios en este sitio.",
@@ -77,7 +73,6 @@ const EXTRA: Record<string, Extra> = {
   },
   fr: {
     close: "Fermer",
-    continueAnyway: "Continuer quand même",
     notBlocking: "Vous n'utilisez pas de bloqueur de publicités ?",
     otherBrowser:
       "Certains navigateurs et réglages de confidentialité bloquent les publicités par défaut. Essayez un autre navigateur ou autorisez les publicités sur ce site.",
@@ -92,7 +87,6 @@ const EXTRA: Record<string, Extra> = {
   },
   hi: {
     close: "बंद करें",
-    continueAnyway: "फिर भी जारी रखें",
     notBlocking: "ऐड ब्लॉकर का उपयोग नहीं कर रहे?",
     otherBrowser:
       "कुछ ब्राउज़र और प्राइवेसी सेटिंग्स डिफ़ॉल्ट रूप से विज्ञापन ब्लॉक करती हैं। कोई दूसरा ब्राउज़र आज़माएँ, या इस साइट के लिए विज्ञापनों की अनुमति दें।",
@@ -107,7 +101,6 @@ const EXTRA: Record<string, Extra> = {
   },
   zh: {
     close: "关闭",
-    continueAnyway: "仍然继续",
     notBlocking: "没有使用广告拦截器？",
     otherBrowser:
       "某些浏览器和隐私设置会默认拦截广告。请尝试其他浏览器，或允许本网站显示广告。",
@@ -125,23 +118,24 @@ const DISMISS_KEY = "adblock-popup-closed";
 
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
 
+// Only report a block we can see. No timing checks: a slow AdSense download
+// (fresh incognito window, slow connection) is not an ad blocker.
 async function detectAdBlock(): Promise<boolean> {
-  await wait(2000); // give AdSense time to load
+  await wait(1500); // let filter lists apply their cosmetic rules
 
-  // 1. the AdSense script never ran
-  if (typeof window.adsbygoogle === "undefined") return true;
-
-  // 2. the script URL is blocked at the network level
+  // 1. the AdSense URL is refused by the browser (extension, Brave, strict
+  //    tracking protection). A normal network answers, even with an error.
   try {
     await fetch(
       "https://pagead2.googlesyndication.com/pagead/js/adsbygoogle.js",
       { method: "HEAD", mode: "no-cors", cache: "no-store" },
     );
   } catch {
+    if (!navigator.onLine) return false;
     return true;
   }
 
-  // 3. cosmetic filters hide ad-looking elements
+  // 2. cosmetic filters hide ad-looking elements
   try {
     const bait = document.createElement("div");
     bait.className = "ad ads adsbox doubleclick ad-placement carbon-ads";
@@ -157,7 +151,7 @@ async function detectAdBlock(): Promise<boolean> {
     bait.remove();
     return hidden;
   } catch {
-    return true;
+    return false;
   }
 }
 
@@ -209,7 +203,6 @@ export default function AdBlockDetector({
 }) {
   const [open, setOpen] = useState(false);
   const [isEdge, setIsEdge] = useState(false);
-  const primaryRef = useRef<HTMLAnchorElement>(null);
   const subscriptionStatus = useSelector(
     (state: { tool: ToolState }) => state.tool.subscriptionStatus,
   );
@@ -240,108 +233,82 @@ export default function AdBlockDetector({
     } catch {}
   };
 
-  useEffect(() => {
-    if (!open) return;
-    primaryRef.current?.focus();
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    document.addEventListener("keydown", onKey);
-    return () => document.removeEventListener("keydown", onKey);
-  }, [open]);
-
   if (!open) return null;
 
   return (
-    <div
-      className="fixed inset-0 z-9999 flex items-center justify-center bg-gray-900/50 p-4"
-      onClick={(e) => e.target === e.currentTarget && close()}
+    <aside
+      role="status"
+      aria-labelledby="adblock-title"
+      className="fixed bottom-4 inset-x-4 z-9999 max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl border border-gray-200 bg-white p-4 text-start shadow-xl sm:inset-x-auto sm:inset-e-4 sm:w-sm"
     >
-      <div
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="adblock-title"
-        aria-describedby="adblock-desc"
-        className="relative w-full max-w-md max-h-[calc(100vh-2rem)] overflow-y-auto rounded-2xl bg-white p-6 shadow-2xl text-start"
+      <button
+        type="button"
+        onClick={close}
+        aria-label={t.close}
+        className="absolute top-2.5 inset-e-2.5 rounded-full p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
       >
-        <button
-          type="button"
-          onClick={close}
-          aria-label={t.close}
-          className="absolute top-3 inset-e-3 rounded-full p-1.5 text-gray-400 transition-colors hover:bg-gray-100 hover:text-gray-700"
-        >
-          <Svg d={ICON.x} className="h-5 w-5" />
-        </button>
+        <Svg d={ICON.x} className="h-4 w-4" />
+      </button>
 
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-full bg-amber-100 text-amber-700">
-          <Svg d={ICON.shieldOff} className="h-6 w-6" />
+      <div className="flex gap-3 pe-6">
+        <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-amber-100 text-amber-700">
+          <Svg d={ICON.shieldOff} className="h-5 w-5" />
         </div>
-
-        <p id="adblock-title" className="mb-1! pe-8 text-lg font-semibold text-gray-900">
-          {content.title}
-        </p>
-        <p id="adblock-desc" className="mb-0! text-sm leading-6 text-gray-600">
-          {content.description}
-        </p>
-
-        <div className="mt-4 flex gap-3 rounded-xl bg-gray-50 p-3 text-sm text-gray-700">
-          <Svg d={ICON.info} className="mt-0.5 h-4 w-4 shrink-0 text-gray-500" />
-          <div>
-            <p className="mb-0! font-medium text-gray-900">{t.notBlocking}</p>
-            <p className="mb-0! mt-0.5 leading-6">{t.otherBrowser}</p>
-          </div>
-        </div>
-
-        {isEdge && (
-          <div className="mt-3 flex gap-3 rounded-xl border border-blue-100 bg-blue-50 p-3 text-sm text-gray-700">
-            <Svg d={ICON.lock} className="mt-0.5 h-4 w-4 shrink-0 text-blue-700" />
-            <div>
-              <p className="mb-0! font-medium text-gray-900">{t.edgeTitle}</p>
-              <p className="mb-0! mt-0.5 leading-6">{t.edgeIntro}</p>
-              <ol className="mb-0! mt-1 list-decimal space-y-0.5 ps-5 leading-6">
-                {t.edgeSteps.map((s) => (
-                  <li key={s}>
-                    {s.split("{lock}").map((part, i) =>
-                      i === 0 ? (
-                        part
-                      ) : (
-                        <span key={i}>
-                          <Svg d={ICON.lock} className="inline-block h-3.5 w-3.5 align-[-2px] text-gray-900" />
-                          {part}
-                        </span>
-                      ),
-                    )}
-                  </li>
-                ))}
-              </ol>
-            </div>
-          </div>
-        )}
-
-        <div className="mt-5 flex flex-col gap-2">
-          <a
-            ref={primaryRef}
-            href={pricingUrl}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl bg-gray-900 px-4 py-2.5 text-sm font-semibold text-white! no-underline! transition-colors hover:bg-gray-800"
-          >
-            <Svg d={ICON.crown} className="h-4 w-4" />
-            {content.upgradeToPremium}
-          </a>
-          <button
-            type="button"
-            onClick={() => window.location.reload()}
-            className="inline-flex w-full items-center justify-center gap-2 rounded-xl border border-gray-200 bg-white px-4 py-2.5 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
-          >
-            <Svg d={ICON.refresh} className="h-4 w-4" />
-            {content.reloadPage}
-          </button>
-          <button
-            type="button"
-            onClick={close}
-            className="w-full py-1.5 text-sm font-medium text-gray-500 underline-offset-2 transition-colors hover:text-gray-800 hover:underline"
-          >
-            {t.continueAnyway}
-          </button>
+        <div className="min-w-0">
+          <p id="adblock-title" className="mb-1! text-sm font-semibold text-gray-900">
+            {content.title}
+          </p>
+          <p className="mb-0! text-sm leading-5 text-gray-600">{content.description}</p>
         </div>
       </div>
-    </div>
+
+      <details className="group mt-3 rounded-xl bg-gray-50 px-3 py-2 text-sm text-gray-700">
+        <summary className="flex cursor-pointer list-none items-center gap-2 font-medium text-gray-900 [&::-webkit-details-marker]:hidden">
+          <Svg d={ICON.info} className="h-4 w-4 shrink-0 text-gray-500" />
+          {t.notBlocking}
+        </summary>
+        <p className="mb-0! mt-1 leading-5">{t.otherBrowser}</p>
+        {isEdge && (
+          <div className="mt-2">
+            <p className="mb-0! font-medium text-gray-900">{t.edgeTitle}</p>
+            <p className="mb-0! mt-0.5 leading-5">{t.edgeIntro}</p>
+            <ol className="mb-0! mt-1 list-decimal space-y-0.5 ps-5 leading-5">
+              {t.edgeSteps.map((s) => (
+                <li key={s}>
+                  {s.split("{lock}").map((part, i) =>
+                    i === 0 ? (
+                      part
+                    ) : (
+                      <span key={i}>
+                        <Svg d={ICON.lock} className="inline-block h-3.5 w-3.5 align-[-2px] text-gray-900" />
+                        {part}
+                      </span>
+                    ),
+                  )}
+                </li>
+              ))}
+            </ol>
+          </div>
+        )}
+      </details>
+
+      <div className="mt-3 flex gap-2">
+        <a
+          href={pricingUrl}
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-gray-900 px-3 py-2 text-sm font-semibold text-white! no-underline! transition-colors hover:bg-gray-800"
+        >
+          <Svg d={ICON.crown} className="h-4 w-4" />
+          {content.upgradeToPremium}
+        </a>
+        <button
+          type="button"
+          onClick={() => window.location.reload()}
+          className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl border border-gray-200 bg-white px-3 py-2 text-sm font-semibold text-gray-700 transition-colors hover:bg-gray-50"
+        >
+          <Svg d={ICON.refresh} className="h-4 w-4" />
+          {content.reloadPage}
+        </button>
+      </div>
+    </aside>
   );
 }
